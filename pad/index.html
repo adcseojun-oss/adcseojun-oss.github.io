@@ -22,9 +22,9 @@ button{font-family:inherit;cursor:pointer}
 .cambox{position:relative;background:#000;border-radius:24px;overflow:hidden;border:3px solid #22262f;min-height:0;transition:border-color .2s,box-shadow .2s}
 .cambox.hit{border-color:var(--mint);box-shadow:0 0 0 7px rgba(42,193,188,.28)}
 #cam{position:absolute;inset:0}
-#cam video{width:100%!important;height:100%!important;object-fit:cover}
-.mirror #cam video{transform:scaleX(-1)}
-#cam img,#cam canvas,#cam #qr-shaded-region{display:none!important}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.mirror #vid{transform:scaleX(-1)}
+.dbg{position:absolute;left:10px;top:10px;font:12px/1.4 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.6);padding:6px 8px;border-radius:8px;display:none;z-index:4}
 .guide{position:absolute;left:50%;top:50%;width:min(60%,360px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:28px;box-shadow:0 0 0 9999px rgba(0,0,0,.38);pointer-events:none;transition:transform .2s}
 .guide::before{content:"";position:absolute;inset:0;border-radius:28px;border:5px solid rgba(255,255,255,.9);-webkit-mask:linear-gradient(#000 0 0) top left/30% 30% no-repeat,linear-gradient(#000 0 0) top right/30% 30% no-repeat,linear-gradient(#000 0 0) bottom left/30% 30% no-repeat,linear-gradient(#000 0 0) bottom right/30% 30% no-repeat;mask:linear-gradient(#000 0 0) top left/30% 30% no-repeat,linear-gradient(#000 0 0) top right/30% 30% no-repeat,linear-gradient(#000 0 0) bottom left/30% 30% no-repeat,linear-gradient(#000 0 0) bottom right/30% 30% no-repeat}
 .guide::after{content:"";position:absolute;left:8%;right:8%;height:3px;top:10%;background:linear-gradient(90deg,transparent,var(--mint),transparent);border-radius:3px;animation:sw 2.2s ease-in-out infinite;opacity:.85}
@@ -85,7 +85,8 @@ button{font-family:inherit;cursor:pointer}
   </div>
   <div class="body">
     <div class="cambox mirror" id="cambox">
-      <div id="cam"></div>
+      <div id="cam"><video id="vid" playsinline muted autoplay></video></div>
+      <div class="dbg" id="dbg"></div>
       <div class="guide" id="guide"></div>
       <div class="camtx" id="camtx">카메라 켜는 중…</div>
       <button type="button" class="swbtn" id="swbtn" onclick="switchCam()" aria-label="카메라 전환">🔄</button>
@@ -120,7 +121,7 @@ button{font-family:inherit;cursor:pointer}
 <div class="scr" id="go"><div class="spin"></div><h1 id="goT">접수하는 중…</h1><p id="goP">잠시만 기다려 주세요</p></div>
 <div class="scr" id="bad"><div style="font-size:60px">⚠️</div><h1>패드 위치를 알 수 없어요</h1><p>헬프데스크 패드 화면에서 “장비 QR 찍기”를 눌러 들어와 주세요.</p></div>
 
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="zx/zxing-reader.js"></script>
 <script>
 // 자산관리 웹앱(헬프데스크 패드) 주소 — 찍은 번호는 여기로 돌려보냄
 var APP='https://script.google.com/a/macros/woowafriends.com/s/AKfycbzeCPKwtg_ya0RNVcJj6wonmtdRktyurhLWVFUmlF8Ggts229EIIuBqpBcKbFdTQldv/exec';
@@ -139,28 +140,110 @@ function save(){try{sessionStorage.setItem('padScanItems',JSON.stringify(S.items
 if(PADS.indexOf(PAD)<0){show('bad')}else{ls('padId',PAD);show('scan');render();camStart();idleWatch()}
 
 // ── 카메라 (실시간 · 자동 인식) ──
+// 인식 엔진: zxing-cpp(WebAssembly, 이 사이트에 같이 올려 둠) · 사파리에 기본 바코드 인식이 있으면 같이 씀
+// 화면 가운데(네모 안)를 잘라서 분석 → 빠름. 가끔 더 넓게도 봄 (스티커가 작거나 멀 때)
+var DEBUG=/[?&]debug=1/.test(location.search);
+var ENG={ready:null,wasm:false,bd:null};
+function engInit(){
+  if(ENG.ready)return ENG.ready;
+  ENG.ready=(async function(){
+    try{if('BarcodeDetector' in window){var f=await BarcodeDetector.getSupportedFormats();if(f&&f.indexOf('qr_code')>=0)ENG.bd=new BarcodeDetector({formats:['qr_code']})}}catch(e){ENG.bd=null}
+    if(window.ZXingWASM){
+      try{
+        await ZXingWASM.prepareZXingModule({overrides:{locateFile:function(p,pre){return /\.wasm$/.test(p)?new URL('zx/'+p,location.href).href:pre+p}},fireImmediately:true});
+        ENG.wasm=true;
+      }catch(e){ENG.wasm=false}
+    }
+    return ENG.wasm||!!ENG.bd;
+  })();
+  return ENG.ready;
+}
+engInit();   // 페이지 열자마자 엔진 준비 (카메라 켜지는 동안 같이)
+
+var CV=document.createElement('canvas'),CX=CV.getContext('2d',{willReadFrequently:true});
+var MID=0.62, WIDE=0.95, MAXPX=800;
+// 한 바퀴: 가운데 QR ×2 → 넓게 QR → 가운데 QR → (기본 인식기) → 넓게 바코드(Code128)
+var ROT=['mid','mid','wide','mid','native','wideBar'],ri=0;
+var ST={n:0,ms:0,t0:0,fps:0};
+function grab(fr){
+  var v=$('vid'),vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return null;
+  var s=Math.round(Math.min(vw,vh)*fr),sx=(vw-s)>>1,sy=(vh-s)>>1,T=Math.min(s,MAXPX);
+  if(CV.width!==T){CV.width=T;CV.height=T}
+  CX.drawImage(v,sx,sy,s,s,0,0,T,T);
+  return CX.getImageData(0,0,T,T);
+}
+async function tick(){
+  var mode=ROT[ri++%ROT.length],t=performance.now(),txt='';
+  try{
+    if(mode==='native'){
+      if(!ENG.bd)return;
+      var r=await ENG.bd.detect($('vid'));if(r&&r[0])txt=r[0].rawValue;
+    }else{
+      if(!ENG.wasm)return;
+      var id=grab(mode==='mid'?MID:WIDE);if(!id)return;
+      var o=mode==='wideBar'?{formats:['Code128'],tryHarder:true,maxNumberOfSymbols:1}:{formats:['QRCode'],tryHarder:true,maxNumberOfSymbols:1};
+      var rr=await ZXingWASM.readBarcodes(id,o);if(rr&&rr[0]&&rr[0].isValid!==false)txt=rr[0].text;
+    }
+  }catch(e){}
+  var dt=performance.now()-t;ST.n++;ST.ms=ST.ms*0.9+dt*0.1;
+  if(DEBUG){var now=performance.now();if(now-ST.t0>1000){ST.fps=ST.n;ST.n=0;ST.t0=now}$('dbg').textContent=(ENG.wasm?'wasm':'')+(ENG.bd?'+native':'')+' · '+ST.fps+'회/초 · '+ST.ms.toFixed(1)+'ms · '+$('vid').videoWidth+'x'+$('vid').videoHeight}
+  if(txt)onCode(txt);
+}
+function nextFrame(){var v=$('vid');return new Promise(function(r){if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(function(){r()});else requestAnimationFrame(function(){r()})})}
+async function scanLoop(token){
+  while(S.cam&&S.cam.token===token&&!S.leaving){
+    await nextFrame();
+    if(!S.cam||S.cam.token!==token||S.leaving)break;
+    await tick();
+  }
+}
+// 네모(가이드)를 실제로 분석하는 영역 크기에 맞춤
+function fitGuide(){
+  var v=$('vid'),b=$('cambox'),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;
+  var bw=b.clientWidth,bh=b.clientHeight,sc=Math.max(bw/vw,bh/vh);
+  var g=Math.min(Math.min(vw,vh)*MID*sc,Math.min(bw,bh)*0.86);
+  $('guide').style.width=Math.round(g)+'px';
+}
+window.addEventListener('resize',fitGuide);
+
 function camStart(){
   $('camalt').classList.remove('on');$('guide').style.display='';$('swbtn').classList.remove('on');
-  $('camtx').innerHTML='카메라 켜는 중…';
-  if(!window.Html5Qrcode){camAlt('카메라 프로그램을 불러오지 못했어요.<br>인터넷 연결을 확인하고 다시 켜 주세요.');return}
-  var F=window.Html5QrcodeSupportedFormats;
-  S.cam=new Html5Qrcode('cam',{formatsToSupport:F?[F.QR_CODE,F.DATA_MATRIX,F.CODE_128]:undefined,verbose:false});
+  $('camtx').innerHTML='카메라 켜는 중…';if(DEBUG)$('dbg').style.display='block';
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camAlt('이 브라우저에서는 카메라를 쓸 수 없어요.<br>사파리로 열어 주세요.');return}
+  var token=Date.now();S.cam={token:token,stream:null};
   $('cambox').classList.toggle('mirror',S.facing==='user');
-  S.cam.start({facingMode:S.facing},{fps:15,qrbox:function(w,h){var m=Math.round(Math.min(w,h)*0.66);return {width:m,height:m}},aspectRatio:undefined},onCode,function(){})
-    .then(function(){
-      $('camtx').innerHTML='QR 스티커를 네모 안에 비춰 주세요<small>20~30cm 떨어져서 잠깐 멈추면 자동으로 찍혀요</small>';
+  var want={audio:false,video:{facingMode:{ideal:S.facing},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}};
+  navigator.mediaDevices.getUserMedia(want).catch(function(e){
+    if(/NotAllowed|Security/i.test(e&&e.name))throw e;
+    return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:S.facing}});   // 고해상도가 안 되면 기본으로
+  }).then(function(st){
+    if(!S.cam||S.cam.token!==token){st.getTracks().forEach(function(t){t.stop()});return}
+    S.cam.stream=st;
+    try{var tr=st.getVideoTracks()[0],cap=tr.getCapabilities&&tr.getCapabilities();if(cap&&cap.focusMode&&cap.focusMode.indexOf('continuous')>=0)tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}catch(e){}
+    var v=$('vid');v.srcObject=st;
+    return v.play().catch(function(){}).then(function(){return engInit()}).then(function(ok){
+      if(!S.cam||S.cam.token!==token)return;
+      if(!ok){camAlt('인식 프로그램을 불러오지 못했어요.<br>인터넷 연결을 확인하고 다시 켜 주세요.');return}
+      fitGuide();
+      $('camtx').innerHTML='QR 스티커를 네모 안에 비춰 주세요<small>20~30cm 떨어져서 비추면 바로 찍혀요</small>';
       $('swbtn').classList.add('on');
-    })
-    .catch(function(e){
-      var s=String(e&&(e.name||e.message)||e);
-      S.cam=null;
-      camAlt(/NotAllowed|Permission|denied/i.test(s)
-        ?'카메라 사용이 허용되지 않았어요.<br>아이패드 <b>설정 → Safari → 카메라</b>를 “허용”으로 바꾸거나<br>주소창 왼쪽 <b>가가</b> 버튼에서 카메라를 허용해 주세요.'
-        :'카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있으면 닫고 다시 켜 주세요.');
+      scanLoop(token);
     });
+  }).catch(function(e){
+    var s=String(e&&(e.name||e.message)||e);
+    camStop();
+    camAlt(/NotAllowed|Permission|denied|Security/i.test(s)
+      ?'카메라 사용이 허용되지 않았어요.<br>아이패드 <b>설정 → Safari → 카메라</b>를 “허용”으로 바꾸거나<br>주소창 왼쪽 <b>가가</b> 버튼에서 카메라를 허용해 주세요.'
+      :'카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있으면 닫고 다시 켜 주세요.');
+  });
 }
 function camAlt(msg){$('altTx').innerHTML=msg;$('camalt').classList.add('on');$('guide').style.display='none';$('camtx').textContent='';$('swbtn').classList.remove('on')}
-function camStop(){var c=S.cam;S.cam=null;if(!c)return Promise.resolve();try{return c.stop().then(function(){try{c.clear()}catch(e){}}).catch(function(){})}catch(e){return Promise.resolve()}}
+function camStop(){
+  var c=S.cam;S.cam=null;
+  if(c&&c.stream)c.stream.getTracks().forEach(function(t){try{t.stop()}catch(e){}});
+  try{$('vid').srcObject=null}catch(e){}
+  return Promise.resolve();
+}
 function camRetry(){camStop().then(camStart)}
 function switchCam(){S.facing=S.facing==='user'?'environment':'user';ls('padFacing',S.facing);camStop().then(camStart)}
 
@@ -254,6 +337,10 @@ function manAdd(){
 $('manIn').addEventListener('keydown',function(e){if(e.key==='Enter')manAdd()});
 $('manIn').addEventListener('input',function(){var v=this.value.toUpperCase();if(v!==this.value)this.value=v;$('manErr').textContent=''});
 // 다른 앱으로 갔다 오면 카메라 다시 켜기
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&!S.leaving&&PADS.indexOf(PAD)>=0&&!S.cam&&!$('camalt').classList.contains('on'))camStart()});
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden||S.leaving||PADS.indexOf(PAD)<0||$('camalt').classList.contains('on'))return;
+  var live=S.cam&&S.cam.stream&&S.cam.stream.getVideoTracks().some(function(t){return t.readyState==='live'});
+  if(!live)camStop().then(camStart);
+});
 </script>
 </body></html>
