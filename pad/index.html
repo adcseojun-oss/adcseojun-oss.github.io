@@ -89,14 +89,14 @@ button{font-family:inherit;cursor:pointer}
       <div class="dbg" id="dbg"></div>
       <div class="guide" id="guide"></div>
       <div class="camtx" id="camtx">카메라 켜는 중…</div>
-      <button type="button" class="swbtn" id="swbtn" onclick="switchCam()" aria-label="카메라 전환">🔄</button>
+      <button type="button" class="swbtn" id="swbtn" onclick="switchCam()" aria-label="카메라 전환"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.2 10.5A7.5 7.5 0 0 0 6 7.2"/><path d="M5.5 4v3.7h3.7"/><path d="M4.8 13.5A7.5 7.5 0 0 0 18 16.8"/><path d="M18.5 20v-3.7h-3.7"/></svg></button>
       <div class="flash" id="flash"></div>
       <div class="camalt" id="camalt">
-        <div style="font-size:54px">📷</div>
+        <div style="width:88px;height:88px;border-radius:26px;background:#22313a;display:flex;align-items:center;justify-content:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#2ac1bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M4 12h16"/></svg></div>
         <p id="altTx"></p>
         <div class="row">
           <button type="button" class="bigbtn" onclick="camRetry()">카메라 다시 켜기</button>
-          <button type="button" class="bigbtn ghost" onclick="manOpen()">⌨️ 번호로 입력</button>
+          <button type="button" class="bigbtn ghost" onclick="manOpen()"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#e7e9ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>번호로 입력</button>
         </div>
       </div>
     </div>
@@ -104,7 +104,7 @@ button{font-family:inherit;cursor:pointer}
       <h3>찍은 장비 <b id="cnt">0</b>대</h3>
       <div class="items" id="items"></div>
       <div class="tm" id="tm"></div>
-      <div class="row2"><button type="button" onclick="manOpen()">⌨️ 번호 입력</button><button type="button" class="ok" id="doneBtn" onclick="done()" disabled>다 찍었어요</button></div>
+      <div class="row2"><button type="button" onclick="manOpen()" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e7e9ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><path d="M7 10.5h.01M10 10.5h.01M13 10.5h.01M16 10.5h.01M8 14h8"/></svg>번호 입력</button><button type="button" class="ok" id="doneBtn" onclick="done()" disabled>다 찍었어요</button></div>
     </div>
   </div>
 </div>
@@ -119,7 +119,7 @@ button{font-family:inherit;cursor:pointer}
 </div></div>
 
 <div class="scr" id="go"><div class="spin"></div><h1 id="goT">접수하는 중…</h1><p id="goP">잠시만 기다려 주세요</p></div>
-<div class="scr" id="bad"><div style="font-size:60px">⚠️</div><h1>패드 위치를 알 수 없어요</h1><p>헬프데스크 패드 화면에서 “장비 QR 찍기”를 눌러 들어와 주세요.</p></div>
+<div class="scr" id="bad"><div style="width:88px;height:88px;border-radius:26px;background:#2b2516;display:flex;align-items:center;justify-content:center"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#ffb547" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3.5 19h17z"/><path d="M12 10v4"/><path d="M12 16.8v.2"/></svg></div><h1>패드 위치를 알 수 없어요</h1><p>헬프데스크 패드 화면에서 “장비 QR 찍기”를 눌러 들어와 주세요.</p></div>
 
 <script src="zx/zxing-reader.js"></script>
 <script>
