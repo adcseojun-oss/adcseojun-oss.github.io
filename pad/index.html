@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<title>장비 QR 찍기 · IT 헬프데스크</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--tx:#e7e9ee;--sub:#8b93a3;--mint:#2ac1bc;--amber:#ffb547;--red:#ff6b6b}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font-family:inherit;cursor:pointer}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;padding:max(20px,env(safe-area-inset-top)) 26px max(20px,env(safe-area-inset-bottom))}.scr.on{display:flex}
+/* 찍기 화면 */
+#scan{gap:16px}
+.hd{display:flex;align-items:center;gap:14px}
+.hd h2{margin:0;font-size:26px;font-weight:800;flex:1;line-height:1.25}
+.hd h2 span{display:block;font-size:15px;font-weight:500;color:var(--sub);margin-top:5px}
+.xbtn{flex:none;padding:14px 22px;border-radius:14px;border:1px solid var(--line);background:#1b1f27;color:var(--tx);font-size:17px;font-weight:700}
+.body{flex:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:20px;min-height:0}
+@media (orientation:portrait){.body{grid-template-columns:1fr;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)}}
+.cambox{position:relative;background:#000;border-radius:24px;overflow:hidden;border:3px solid #22262f;min-height:0;transition:border-color .2s,box-shadow .2s}
+.cambox.hit{border-color:var(--mint);box-shadow:0 0 0 7px rgba(42,193,188,.28)}
+#cam{position:absolute;inset:0}
+#cam video{width:100%!important;height:100%!important;object-fit:cover}
+.mirror #cam video{transform:scaleX(-1)}
+#cam img,#cam canvas,#cam #qr-shaded-region{display:none!important}
+.guide{position:absolute;left:50%;top:50%;width:min(60%,360px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:28px;box-shadow:0 0 0 9999px rgba(0,0,0,.38);pointer-events:none;transition:transform .2s}
+.guide::before{content:"";position:absolute;inset:0;border-radius:28px;border:5px solid rgba(255,255,255,.9);-webkit-mask:linear-gradient(#000 0 0) top left/30% 30% no-repeat,linear-gradient(#000 0 0) top right/30% 30% no-repeat,linear-gradient(#000 0 0) bottom left/30% 30% no-repeat,linear-gradient(#000 0 0) bottom right/30% 30% no-repeat;mask:linear-gradient(#000 0 0) top left/30% 30% no-repeat,linear-gradient(#000 0 0) top right/30% 30% no-repeat,linear-gradient(#000 0 0) bottom left/30% 30% no-repeat,linear-gradient(#000 0 0) bottom right/30% 30% no-repeat}
+.guide::after{content:"";position:absolute;left:8%;right:8%;height:3px;top:10%;background:linear-gradient(90deg,transparent,var(--mint),transparent);border-radius:3px;animation:sw 2.2s ease-in-out infinite;opacity:.85}
+@keyframes sw{50%{top:88%}}
+.hit .guide::before{border-color:var(--mint)}
+.camtx{position:absolute;left:0;right:0;bottom:20px;text-align:center;font-size:18px;font-weight:700;text-shadow:0 1px 8px #000;padding:0 70px}
+.camtx small{display:block;font-size:14px;font-weight:500;opacity:.85;margin-top:4px}
+.swbtn{position:absolute;right:14px;bottom:14px;width:52px;height:52px;border-radius:50%;border:0;background:rgba(20,22,28,.72);color:#fff;font-size:22px;display:none;align-items:center;justify-content:center;backdrop-filter:blur(6px)}
+.swbtn.on{display:flex}
+.flash{position:absolute;left:50%;top:22px;transform:translate(-50%,-20px);background:var(--mint);color:#06201f;font-weight:800;font-size:21px;padding:12px 24px;border-radius:999px;opacity:0;transition:all .25s;pointer-events:none;white-space:nowrap;z-index:3}
+.flash.on{opacity:1;transform:translate(-50%,0)}
+.flash.warn{background:var(--amber)}
+.camalt{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;background:#12151b}
+.camalt.on{display:flex}
+.camalt p{margin:0;color:var(--sub);font-size:16px;line-height:1.65}
+.camalt .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.bigbtn{display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:18px 26px;border-radius:18px;border:0;background:var(--mint);color:#06201f;font-size:20px;font-weight:800}
+.bigbtn.ghost{background:#1b1f27;color:var(--tx);border:1px solid var(--line)}
+.side{display:flex;flex-direction:column;gap:12px;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px}
+.side h3{margin:0;font-size:19px;display:flex;align-items:baseline;gap:8px}
+.side h3 b{color:var(--mint);font-size:30px}
+.items{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:60px;-webkit-overflow-scrolling:touch}
+.it{display:flex;align-items:center;gap:12px;background:#11141a;border:1px solid var(--line);border-radius:14px;padding:12px 14px;animation:pop .25s}
+@keyframes pop{from{transform:scale(.94);opacity:0}}
+.it .n{flex:none;width:28px;height:28px;border-radius:50%;background:#22313a;color:var(--mint);font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px}
+.it code{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:21px;font-weight:700;letter-spacing:.5px}
+.it button{flex:none;border:0;background:transparent;color:var(--sub);font-size:15px;padding:8px 10px}
+.empty{margin:auto;text-align:center;color:#5b6372;font-size:16px;line-height:1.75}
+.tm{font-size:14px;color:var(--amber);text-align:center;min-height:19px;font-weight:600}
+.row2{display:flex;gap:10px}
+.row2 button{flex:1;padding:18px 8px;border-radius:16px;font-size:18px;font-weight:800;border:1px solid var(--line);background:#1b1f27;color:var(--tx);white-space:nowrap}
+.row2 .ok{flex:1.7;background:var(--mint);border-color:var(--mint);color:#06201f}
+.row2 .ok:disabled{opacity:.35}
+/* 번호로 입력 */
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding-top:8vh;z-index:9}
+.sheet.on{display:flex}
+.sheet .bx{width:min(560px,92vw);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:24px;display:flex;flex-direction:column;gap:14px}
+.sheet h3{margin:0;font-size:22px}
+.sheet p{margin:0;color:var(--sub);font-size:15px}
+.sheet input{font-size:30px;font-weight:800;font-family:ui-monospace,Menlo,monospace;letter-spacing:2px;text-align:center;padding:16px;border-radius:14px;border:2px solid var(--line);background:#0f1115;color:var(--tx);-webkit-user-select:text;user-select:text;text-transform:uppercase;width:100%}
+.sheet input:focus{outline:none;border-color:var(--mint)}
+.pre{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.pre button{padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:#1b1f27;color:var(--tx);font-weight:700;font-size:16px}
+.err{color:var(--red);font-size:14px;text-align:center;min-height:18px}
+/* 보내는 중 / 오류 */
+#go,#bad{align-items:center;justify-content:center;gap:16px;text-align:center}
+#go .spin{width:56px;height:56px;border-radius:50%;border:5px solid #23303a;border-top-color:var(--mint);animation:rot 1s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#go h1,#bad h1{margin:0;font-size:30px;font-weight:800}
+#go p,#bad p{margin:0;color:var(--sub);font-size:17px;line-height:1.6}
+</style></head>
+<body>
+
+<div class="scr" id="scan">
+  <div class="hd">
+    <h2>장비 QR을 카메라에 비춰 주세요<span>버튼 누를 필요 없이 비추기만 하면 자동으로 찍혀요 · 여러 대면 한 대씩 차례로</span></h2>
+    <button type="button" class="xbtn" onclick="cancel()">취소</button>
+  </div>
+  <div class="body">
+    <div class="cambox mirror" id="cambox">
+      <div id="cam"></div>
+      <div class="guide" id="guide"></div>
+      <div class="camtx" id="camtx">카메라 켜는 중…</div>
+      <button type="button" class="swbtn" id="swbtn" onclick="switchCam()" aria-label="카메라 전환">🔄</button>
+      <div class="flash" id="flash"></div>
+      <div class="camalt" id="camalt">
+        <div style="font-size:54px">📷</div>
+        <p id="altTx"></p>
+        <div class="row">
+          <button type="button" class="bigbtn" onclick="camRetry()">카메라 다시 켜기</button>
+          <button type="button" class="bigbtn ghost" onclick="manOpen()">⌨️ 번호로 입력</button>
+        </div>
+      </div>
+    </div>
+    <div class="side">
+      <h3>찍은 장비 <b id="cnt">0</b>대</h3>
+      <div class="items" id="items"></div>
+      <div class="tm" id="tm"></div>
+      <div class="row2"><button type="button" onclick="manOpen()">⌨️ 번호 입력</button><button type="button" class="ok" id="doneBtn" onclick="done()" disabled>다 찍었어요</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="man" onclick="if(event.target===this)manClose()"><div class="bx">
+  <h3>자산번호 입력</h3>
+  <p>QR이 잘 안 찍히면 장비 스티커의 번호를 입력해 주세요</p>
+  <input id="manIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MB24010023">
+  <div class="pre" id="pre"></div>
+  <div class="err" id="manErr"></div>
+  <div class="row2"><button type="button" onclick="manClose()">닫기</button><button type="button" class="ok" onclick="manAdd()">추가</button></div>
+</div></div>
+
+<div class="scr" id="go"><div class="spin"></div><h1 id="goT">접수하는 중…</h1><p id="goP">잠시만 기다려 주세요</p></div>
+<div class="scr" id="bad"><div style="font-size:60px">⚠️</div><h1>패드 위치를 알 수 없어요</h1><p>헬프데스크 패드 화면에서 “장비 QR 찍기”를 눌러 들어와 주세요.</p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+// 자산관리 웹앱(헬프데스크 패드) 주소 — 찍은 번호는 여기로 돌려보냄
+var APP='https://script.google.com/a/macros/woowafriends.com/s/AKfycbzeCPKwtg_ya0RNVcJj6wonmtdRktyurhLWVFUmlF8Ggts229EIIuBqpBcKbFdTQldv/exec';
+var PADS=['작은집','더큰집','큰집'], IDLE_SEC=45, MAX=20;
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function show(id){['scan','go','bad'].forEach(function(x){$(x).classList.toggle('on',x===id)})}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+var PAD=new URLSearchParams(location.search).get('pad')||ls('padId')||'';
+var S={items:[],last:{},lastAt:Date.now(),cam:null,facing:ls('padFacing')||'user',leaving:false,tick:null};
+// 새로고침해도 찍은 목록이 남도록 (이 탭에서만)
+try{var keep=JSON.parse(sessionStorage.getItem('padScanItems')||'[]');if(Array.isArray(keep))S.items=keep.filter(function(c){return /^[A-Z]{2}\d{6,10}$/.test(c)}).slice(0,MAX)}catch(e){}
+function save(){try{sessionStorage.setItem('padScanItems',JSON.stringify(S.items))}catch(e){}}
+
+if(PADS.indexOf(PAD)<0){show('bad')}else{ls('padId',PAD);show('scan');render();camStart();idleWatch()}
+
+// ── 카메라 (실시간 · 자동 인식) ──
+function camStart(){
+  $('camalt').classList.remove('on');$('guide').style.display='';$('swbtn').classList.remove('on');
+  $('camtx').innerHTML='카메라 켜는 중…';
+  if(!window.Html5Qrcode){camAlt('카메라 프로그램을 불러오지 못했어요.<br>인터넷 연결을 확인하고 다시 켜 주세요.');return}
+  var F=window.Html5QrcodeSupportedFormats;
+  S.cam=new Html5Qrcode('cam',{formatsToSupport:F?[F.QR_CODE,F.DATA_MATRIX,F.CODE_128]:undefined,verbose:false});
+  $('cambox').classList.toggle('mirror',S.facing==='user');
+  S.cam.start({facingMode:S.facing},{fps:15,qrbox:function(w,h){var m=Math.round(Math.min(w,h)*0.66);return {width:m,height:m}},aspectRatio:undefined},onCode,function(){})
+    .then(function(){
+      $('camtx').innerHTML='QR 스티커를 네모 안에 비춰 주세요<small>20~30cm 떨어져서 잠깐 멈추면 자동으로 찍혀요</small>';
+      $('swbtn').classList.add('on');
+    })
+    .catch(function(e){
+      var s=String(e&&(e.name||e.message)||e);
+      S.cam=null;
+      camAlt(/NotAllowed|Permission|denied/i.test(s)
+        ?'카메라 사용이 허용되지 않았어요.<br>아이패드 <b>설정 → Safari → 카메라</b>를 “허용”으로 바꾸거나<br>주소창 왼쪽 <b>가가</b> 버튼에서 카메라를 허용해 주세요.'
+        :'카메라를 켤 수 없어요.<br>다른 앱이 카메라를 쓰고 있으면 닫고 다시 켜 주세요.');
+    });
+}
+function camAlt(msg){$('altTx').innerHTML=msg;$('camalt').classList.add('on');$('guide').style.display='none';$('camtx').textContent='';$('swbtn').classList.remove('on')}
+function camStop(){var c=S.cam;S.cam=null;if(!c)return Promise.resolve();try{return c.stop().then(function(){try{c.clear()}catch(e){}}).catch(function(){})}catch(e){return Promise.resolve()}}
+function camRetry(){camStop().then(camStart)}
+function switchCam(){S.facing=S.facing==='user'?'environment':'user';ls('padFacing',S.facing);camStop().then(camStart)}
+
+// QR 내용 → 자산번호
+function extractCode(raw){
+  var s=String(raw||'').trim(); if(!s)return '';
+  var up=s.toUpperCase();
+  var m=up.match(/\b[A-Z]{2}\d{6,10}\b/); if(m)return m[0];
+  try{var u=new URL(s);var keys=['barcode','assetNo','asset','code','bc','q','id'];
+    for(var i=0;i<keys.length;i++){var v=u.searchParams.get(keys[i]);if(v)return v.trim().toUpperCase()}
+    var seg=u.pathname.split('/').filter(Boolean).pop();if(seg)return decodeURIComponent(seg).toUpperCase();
+  }catch(e){}
+  return up.replace(/[\s-]+/g,'');
+}
+function onCode(raw){
+  if(S.leaving)return;
+  var code=extractCode(raw),now=Date.now();
+  if(!/^[A-Z]{2}\d{6,10}$/.test(code)){if(!S.last._bad||now-S.last._bad>2500){S.last._bad=now;flash('자산 QR이 아니에요',true)}return}
+  if(S.last[code]&&now-S.last[code]<3500)return;   // 같은 QR이 계속 비치면 한 번만
+  S.last[code]=now;
+  if(S.items.indexOf(code)>=0){flash(code+' · 이미 찍었어요',true);return}
+  add(code);
+}
+function add(code){
+  if(S.items.length>=MAX){flash('한 번에 '+MAX+'대까지 접수할 수 있어요',true);return}
+  S.items.push(code);S.lastAt=Date.now();save();render();hit();beep();flash('✓ '+code);
+}
+function del(code){S.items=S.items.filter(function(c){return c!==code});S.lastAt=Date.now();save();render()}
+function render(){
+  $('cnt').textContent=S.items.length;$('doneBtn').disabled=!S.items.length;
+  $('doneBtn').textContent=S.items.length?'다 찍었어요 ('+S.items.length+'대)':'다 찍었어요';
+  $('items').innerHTML=S.items.length?S.items.map(function(c,i){return '<div class="it"><span class="n">'+(i+1)+'</span><code>'+esc(c)+'</code><button type="button" onclick="del(\''+esc(c)+'\')">빼기</button></div>'}).join(''):'<div class="empty">아직 없어요<br>장비의 QR 스티커를<br>카메라 네모 안에 비춰 주세요</div>';
+  var b=$('items');b.scrollTop=b.scrollHeight;
+}
+function hit(){var b=$('cambox');b.classList.add('hit');setTimeout(function(){b.classList.remove('hit')},650)}
+var flashT=null;function flash(t,warn){var f=$('flash');f.textContent=t;f.classList.toggle('warn',!!warn);f.classList.add('on');clearTimeout(flashT);flashT=setTimeout(function(){f.classList.remove('on')},1800)}
+// 찍힐 때 '삑' (화면을 한 번이라도 만진 뒤부터 — 사파리 정책)
+var AC=null;function unlockAudio(){try{if(!AC){var A=window.AudioContext||window.webkitAudioContext;if(A)AC=new A()}if(AC&&AC.state==='suspended')AC.resume()}catch(e){}}
+document.addEventListener('touchstart',unlockAudio,{passive:true});document.addEventListener('pointerdown',unlockAudio);
+function beep(){try{if(!AC||AC.state!=='running')return;var o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=1320;g.gain.setValueAtTime(.0001,AC.currentTime);g.gain.exponentialRampToValueAtTime(.25,AC.currentTime+.01);g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+.14);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.16)}catch(e){}}
+
+// 한동안 안 찍으면: 찍은 게 있으면 자동 접수, 없으면 패드 처음 화면으로
+function idleWatch(){
+  clearInterval(S.tick);
+  S.tick=setInterval(function(){
+    if(S.leaving)return;
+    if($('man').classList.contains('on')){S.lastAt=Date.now();return}
+    var left=IDLE_SEC-Math.round((Date.now()-S.lastAt)/1000);
+    $('tm').textContent=left<=15?(S.items.length?left+'초 뒤 자동으로 접수돼요':left+'초 뒤 처음 화면으로 돌아가요'):'';
+    if(left<=0){S.items.length?done():back()}
+  },1000);
+}
+['pointerdown','touchstart','keydown'].forEach(function(t){document.addEventListener(t,function(){S.lastAt=Date.now()},{passive:true})});
+
+// 패드 화면으로 돌아가기
+function leave(url,title,sub){
+  if(S.leaving)return;S.leaving=true;clearInterval(S.tick);manClose();
+  $('goT').textContent=title;$('goP').textContent=sub;show('go');
+  var gone=false;function nav(){if(gone)return;gone=true;location.replace(url)}
+  camStop().then(nav);
+  setTimeout(nav,1500);   // 카메라가 늦게 꺼져도 넘어가게
+}
+function done(){
+  if(!S.items.length)return;
+  var n=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  var url=APP+'?pad='+encodeURIComponent(PAD)+'&scan='+encodeURIComponent(S.items.join(','))+'&n='+n;
+  try{sessionStorage.removeItem('padScanItems')}catch(e){}
+  leave(url,'장비 '+S.items.length+'대 접수하는 중…','잠시만 기다려 주세요');
+}
+function back(){try{sessionStorage.removeItem('padScanItems')}catch(e){}leave(APP+'?pad='+encodeURIComponent(PAD),'처음 화면으로 돌아가는 중…','')}
+function cancel(){
+  if(S.items.length&&!confirm('찍은 장비 '+S.items.length+'대를 접수하지 않고 나갈까요?'))return;
+  back();
+}
+
+// 번호로 입력
+var PRE=['MB','SN','LG','NT','GX','IP'];
+function manOpen(){
+  $('manIn').value='';$('manErr').textContent='';
+  $('pre').innerHTML=PRE.map(function(p){return '<button type="button" onclick="manPre(\''+p+'\')">'+p+'</button>'}).join('');
+  $('man').classList.add('on');setTimeout(function(){$('manIn').focus()},50);
+}
+function manPre(p){var i=$('manIn');if(!/^[A-Z]{2}/i.test(i.value))i.value=p+i.value.replace(/^[A-Za-z]+/,'');i.focus()}
+function manClose(){$('man').classList.remove('on');try{$('manIn').blur()}catch(e){}}
+function manAdd(){
+  var c=$('manIn').value.trim().toUpperCase().replace(/[\s-]+/g,'');
+  if(!/^[A-Z]{2}\d{6,10}$/.test(c)){$('manErr').textContent='영문 2자리 + 숫자 형식이에요 (예: MB24010023)';return}
+  if(S.items.indexOf(c)>=0){$('manErr').textContent='이미 찍은 장비예요';return}
+  manClose();add(c);
+}
+$('manIn').addEventListener('keydown',function(e){if(e.key==='Enter')manAdd()});
+$('manIn').addEventListener('input',function(){var v=this.value.toUpperCase();if(v!==this.value)this.value=v;$('manErr').textContent=''});
+// 다른 앱으로 갔다 오면 카메라 다시 켜기
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&!S.leaving&&PADS.indexOf(PAD)>=0&&!S.cam&&!$('camalt').classList.contains('on'))camStart()});
+</script>
+</body></html>
