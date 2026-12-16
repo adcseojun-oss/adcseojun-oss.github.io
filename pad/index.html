@@ -80,7 +80,7 @@ button{font-family:inherit;cursor:pointer}
 
 <div class="scr" id="scan">
   <div class="hd">
-    <h2>장비 QR을 카메라에 비춰 주세요<span>버튼 누를 필요 없이 비추기만 하면 자동으로 찍혀요 · 여러 대면 한 대씩 차례로</span></h2>
+    <h2 id="ttl">장비 QR을 카메라에 비춰 주세요<span>버튼 누를 필요 없이 비추기만 하면 자동으로 찍혀요 · 여러 대면 한 대씩 차례로</span></h2>
     <button type="button" class="xbtn" onclick="cancel()">취소</button>
   </div>
   <div class="body">
@@ -131,7 +131,16 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 function show(id){['scan','go','bad'].forEach(function(x){$(x).classList.toggle('on',x===id)})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 
-var PAD=new URLSearchParams(location.search).get('pad')||ls('padId')||'';
+var QS=new URLSearchParams(location.search);
+var PAD=QS.get('pad')||ls('padId')||'';
+// 패드에서 고른 접수 종류(반납 사유 · 수리 내용 등) — 그대로 들고 돌아감
+var CTX=null;try{CTX=JSON.parse(QS.get('ctx')||'null')}catch(e){CTX=null}
+(function(){
+  if(!CTX||!CTX.kind)return;
+  var t={'반납':['반납할 장비 QR을 카메라에 비춰 주세요','반납 사유: '+(CTX.reason||'-')+' · 찍은 뒤 장비는 꼭 담당자에게 직접 건네주세요'],
+         '수리':['도움이 필요한 장비 QR을 비춰 주세요',(CTX.tags&&CTX.tags.length?CTX.tags.join(' · '):'수리·문의')+' · 찍고 나서 “다 찍었어요”를 눌러 주세요']}[CTX.kind];
+  if(t){$('ttl').innerHTML=esc(t[0])+'<span>'+esc(t[1])+'</span>';document.title=t[0]}
+})();
 var S={items:[],last:{},lastAt:Date.now(),cam:null,facing:ls('padFacing')||'user',leaving:false,tick:null};
 // 새로고침해도 찍은 목록이 남도록 (이 탭에서만)
 try{var keep=JSON.parse(sessionStorage.getItem('padScanItems')||'[]');if(Array.isArray(keep))S.items=keep.filter(function(c){return /^[A-Z]{2}\d{6,10}$/.test(c)}).slice(0,MAX)}catch(e){}
@@ -309,9 +318,9 @@ function leave(url,title,sub){
 function done(){
   if(!S.items.length)return;
   var n=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  var url=APP+'?pad='+encodeURIComponent(PAD)+'&scan='+encodeURIComponent(S.items.join(','))+'&n='+n;
+  var url=APP+'?pad='+encodeURIComponent(PAD)+'&scan='+encodeURIComponent(S.items.join(','))+'&n='+n+(CTX?'&ctx='+encodeURIComponent(JSON.stringify(CTX)):'');
   try{sessionStorage.removeItem('padScanItems')}catch(e){}
-  leave(url,'장비 '+S.items.length+'대 접수하는 중…','잠시만 기다려 주세요');
+  leave(url,(CTX&&CTX.kind==='반납'?'반납 ':CTX&&CTX.kind==='수리'?'수리·문의 ':'장비 ')+S.items.length+'대 접수하는 중…','잠시만 기다려 주세요');
 }
 function back(){try{sessionStorage.removeItem('padScanItems')}catch(e){}leave(APP+'?pad='+encodeURIComponent(PAD),'처음 화면으로 돌아가는 중…','')}
 function cancel(){
