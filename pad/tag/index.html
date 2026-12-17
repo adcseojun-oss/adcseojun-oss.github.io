@@ -65,6 +65,13 @@ input{width:100%;background:#0b0d11;border:1px solid var(--line);border-radius:1
 .err{color:var(--amber);font-size:14px;min-height:18px}
 .diag{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#0b0d11;border:1px solid var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;color:#cfd5df;user-select:text}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* 엎어두기 모드: 검은 화면 · 밝기 최소 (OLED는 검은 부분이 꺼져서 전력·열·잔상이 거의 없음) */
+body.dim{background:#000}
+body.dim #idle .mid,body.dim #idle .top{visibility:hidden}
+body.dim #idle .bot{justify-content:center;opacity:.35}
+body.dim #idle .bot #clock{display:none}
+body.dim #res{background:#000}
 </style></head><body>
 
 <!-- 대기 -->
@@ -103,6 +110,8 @@ input{width:100%;background:#0b0d11;border:1px solid var(--line);border-radius:1
     <div class="seg" id="sPad"></div>
     <div class="lab">패드가 이 휴대폰의 어느 쪽에 있나요?</div>
     <div class="seg two" id="sSide"></div>
+    <div class="lab">휴대폰을 엎어 두나요? (화면을 검게·밝기 최소로)</div>
+    <div class="seg two" id="sDim"></div>
     <div class="lab">연결 코드</div>
     <input id="sCode" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="담당자에게 받은 코드">
     <div class="err" id="sErr"></div>
@@ -124,6 +133,8 @@ input{width:100%;background:#0b0d11;border:1px solid var(--line);border-radius:1
       <button type="button" class="btn" onclick="app('openHomeSettings')">홈 앱 설정</button>
       <button type="button" class="btn" onclick="showSetup()">패드·코드 바꾸기</button>
       <button type="button" class="btn" onclick="app('reload')">화면 새로고침</button>
+      <button type="button" class="btn" onclick="app('openBatterySettings')">배터리 설정</button>
+      <button type="button" class="btn" onclick="app('openSettings')">휴대폰 설정</button>
     </div>
     <div class="err" id="aErr"></div>
     <button type="button" class="btn pri" onclick="goIdle()">닫기</button>
@@ -140,21 +151,23 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return
 
 // ── 설정 ──
 function loadCfg(){try{CFG=JSON.parse(localStorage.getItem('badgeCfg')||'{}')||{}}catch(e){CFG={}}}
-function showSetup(){
-  var sel={pad:CFG.pad||'',side:CFG.side||'r'};
+function showSetup(){dimOn(false);
+  var sel={pad:CFG.pad||'',side:CFG.side||'r',dim:CFG.dim!==false};
   function draw(){
     $('sPad').innerHTML=PADS.map(function(p){return '<button type="button" class="'+(sel.pad===p?'on':'')+'" data-p="'+p+'">'+p+'</button>'}).join('');
     $('sSide').innerHTML=[['l','← 왼쪽'],['r','오른쪽 →']].map(function(s){return '<button type="button" class="'+(sel.side===s[0]?'on':'')+'" data-s="'+s[0]+'">'+s[1]+'</button>'}).join('');
+    $('sDim').innerHTML=[['1','엎어 둠 (추천)'],['0','세워 둠']].map(function(s){return '<button type="button" class="'+((sel.dim?'1':'0')===s[0]?'on':'')+'" data-d="'+s[0]+'">'+s[1]+'</button>'}).join('');
   }
   $('sPad').onclick=function(e){var b=e.target.closest('button');if(b){sel.pad=b.dataset.p;draw()}};
   $('sSide').onclick=function(e){var b=e.target.closest('button');if(b){sel.side=b.dataset.s;draw()}};
+  $('sDim').onclick=function(e){var b=e.target.closest('button');if(b){sel.dim=b.dataset.d==='1';draw()}};
   window.SEL=sel;draw();$('sCode').value=CFG.code||'';$('sErr').textContent='';show('setup');
 }
 function saveSetup(){
   var c=$('sCode').value.trim().toLowerCase().replace(/[^a-z0-9]/g,'');
   if(!SEL.pad){$('sErr').textContent='건물을 골라 주세요';return}
   if(c.length<10){$('sErr').textContent='연결 코드를 확인해 주세요';return}
-  CFG={pad:SEL.pad,side:SEL.side,code:c};
+  CFG={pad:SEL.pad,side:SEL.side,code:c,dim:SEL.dim};
   try{localStorage.setItem('badgeCfg',JSON.stringify(CFG))}catch(e){}
   start();
 }
@@ -236,7 +249,8 @@ function result(kind,t,s,ms,arrow){
   ['idle','setup','admin'].forEach(function(x){$(x).classList.remove('on')});
   if(ms){requestAnimationFrame(function(){requestAnimationFrame(function(){bar.style.transition='transform '+ms+'ms linear';bar.style.transform='scaleX(0)'})});resT=setTimeout(goIdle,ms)}
 }
-function goIdle(){clearTimeout(resT);show('idle');conn()}
+function dimOn(on){document.body.classList.toggle('dim',!!on);app('setDim',!!on)}
+function goIdle(){clearTimeout(resT);show('idle');conn();dimOn(CFG.dim!==false)}
 
 // ── 소리 ──
 var AC=null;
@@ -252,24 +266,33 @@ function chime(k){
 var taps=[];
 $('brand').addEventListener('click',function(){var n=Date.now();taps=taps.filter(function(t){return n-t<3000});taps.push(n);if(taps.length>=5){taps=[];openAdmin()}});
 function openAdmin(){
-  $('aInfo').innerHTML='앱 '+esc(app('version')||'(브라우저)')+' · '+esc(CFG.pad||'-')+' 패드 · 채널 '+(ESOK?'연결됨':'끊김')+' · 화면 '+VER;
+  var bt=batt();
+  $('aInfo').innerHTML=(bt.lvl!=null?'배터리 '+bt.lvl+'% · '+bt.tmp+'°C'+(bt.chg?' · 충전 중':'')+'<br>':'')+'앱 '+esc(app('version')||'(브라우저)')+' · '+esc(CFG.pad||'-')+' 패드 · 채널 '+(ESOK?'연결됨':'끊김')+' · 화면 '+VER;
   var d=LAST||(function(){try{return JSON.parse(app('lastRead')||'null')}catch(e){return null}})();
   $('aDiag').textContent=d?('고유번호: '+(d.uid||'-')+'\n이즐번호: '+(d.card||'(못 읽음)')+'\n종류: '+((d.techs||[]).map(function(x){return x.split('.').pop()}).join(', '))+'\n응답: '+(d.raw||'-')):'아직 없어요';
-  $('aErr').textContent='';show('admin');
+  $('aErr').textContent='';dimOn(false);show('admin');
 }
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17';
+var VER='2026.12.17b';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
 setInterval(conn,5000);
 
+// 5분마다 패드로 배터리·온도 보내기 → 담당자 화면에 표시 (충전 80~85% 제한은 삼성 '배터리 보호' 설정으로)
+function batt(){try{return JSON.parse(app('battery')||'{}')||{}}catch(e){return {}}}
+function heartbeat(){
+  if(!CFG.code||!HAS_APP)return;
+  var b=batt();
+  fetch(topicUrl(),{method:'POST',body:JSON.stringify({type:'hb',pad:CFG.pad,t:Date.now(),lvl:b.lvl,tmp:b.tmp,chg:!!b.chg,ver:app('versionCode')||0,nfc:!!app('nfcOn')})}).catch(function(){});
+}
+setInterval(heartbeat,300000);
 function start(){
   $('padChip').textContent=CFG.pad+' 패드';
   if(!HAS_APP)$('hintTx').textContent='안드로이드 앱에서 열어 주세요';
-  tick();listen();goIdle();
+  tick();listen();goIdle();setTimeout(heartbeat,5000);
 }
 loadCfg();
 if(!CFG.code||!CFG.pad)showSetup();else start();

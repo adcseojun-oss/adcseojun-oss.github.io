@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 사원증 + 신호 물결 (108dp 안전영역 가운데) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#06201F" android:pathData="M38,34h24a5,5 0 0 1 5,5v30a5,5 0 0 1 -5,5h-24a5,5 0 0 1 -5,-5v-30a5,5 0 0 1 5,-5z"/>
+    <path android:fillColor="#2AC1BC" android:pathData="M44,40h12a1.5,1.5 0 0 1 0,3h-12a1.5,1.5 0 0 1 0,-3z"/>
+    <path android:fillColor="#2AC1BC" android:pathData="M50,48a5,5 0 1 1 -0.01,0z"/>
+    <path android:fillColor="#2AC1BC" android:pathData="M41,66c1.5,-5 5,-7 9,-7s7.5,2 9,7z"/>
+    <path android:strokeColor="#06201F" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M72,46c3,3 3,13 0,16"/>
+    <path android:strokeColor="#06201F" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M78,40c6,6 6,22 0,28"/>
+</vector>
