@@ -172,14 +172,16 @@ function saveSetup(){
   start();
 }
 
-// ── 실시간 채널 (ntfy) ──
+// ── 실시간 채널: Firebase 실시간 데이터베이스(싱가포르, 패드까지 약 0.1초) · 안 되면 ntfy로 ──
+var DB='https://badge-tag-default-rtdb.asia-southeast1.firebasedatabase.app';
 function topicUrl(){return 'https://ntfy.sh/'+CFG.code}
+function dbBase(){return DB+'/t/'+encodeURIComponent(CFG.code)+'/p/'+encodeURIComponent(CFG.pad||'-')}
 function listen(){
   try{if(ES)ES.close()}catch(e){}
-  ES=new EventSource(topicUrl()+'/sse');
+  ES=new EventSource(dbBase()+'/ack.json');   // 패드 응답
   ES.onopen=function(){ESOK=true;conn()};
   ES.onerror=function(){ESOK=false;conn()};
-  ES.onmessage=function(e){var d={};try{d=JSON.parse(e.data)}catch(x){return}handle(d)};
+  ES.addEventListener('put',function(e){var d={};try{d=JSON.parse(e.data)}catch(x){return}if(d&&d.data&&d.data.type==='ack')handle({event:'message',message:JSON.stringify(d.data)})});
 }
 var LASTID='';
 function handle(d){
@@ -187,13 +189,7 @@ function handle(d){
   var m={};try{m=JSON.parse(d.message||'{}')}catch(x){return}
   if(m.type==='ack'&&m.pad===CFG.pad&&PEND[m.id]){var p=PEND[m.id];delete PEND[m.id];clearTimeout(p.t);onAck(m)}
 }
-// 실시간 연결(SSE)이 막힌 곳이면 응답 기다리는 동안만 1.5초마다 물어봄
-setInterval(function(){
-  if(!Object.keys(PEND).length||(ES&&ES.readyState===1))return;
-  fetch(topicUrl()+'/json?poll=1&since='+(LASTID||'20s')).then(function(r){return r.text()}).then(function(t){
-    t.split('\n').forEach(function(l){if(l.trim()){try{handle(JSON.parse(l))}catch(e){}}});
-  }).catch(function(){});
-},1500);
+
 setInterval(function(){if(ES&&ES.readyState===2)listen()},15000);
 function conn(){
   var nfc=HAS_APP?app('nfcOn'):false;
@@ -210,6 +206,13 @@ function rid(){return Date.now().toString(36)+Math.random().toString(36).slice(2
 var PUBCB={};
 window.onPub=function(k,ok){var c=PUBCB[k];if(!c)return;delete PUBCB[k];clearTimeout(c.t);ok?c.res():c.rej()};
 function pub(o){
+  var body=JSON.stringify(o);
+  // 먼저 가까운 Firebase로 (2.5초 안에 안 되면 예전 ntfy로)
+  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){try{ctl&&ctl.abort()}catch(e){}},2500);
+  return fetch(dbBase()+'/'+(o.type==='hb'?'hb':'tag')+'.json',{method:'PUT',body:body,signal:ctl?ctl.signal:undefined,keepalive:true})
+    .then(function(r){clearTimeout(tm);if(!r.ok)throw new Error(r.status)}).catch(function(){clearTimeout(tm);return pubNtfy(o)});
+}
+function pubNtfy(o){
   var body=JSON.stringify(o);
   if(window.BadgeApp&&BadgeApp.publish)return new Promise(function(res,rej){
     var k=rid();PUBCB[k]={res:res,rej:rej,t:setTimeout(function(){if(PUBCB[k]){delete PUBCB[k];rej()}},9000)};
@@ -295,7 +298,7 @@ function openAdmin(){
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17g';
+var VER='2026.12.17h';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
