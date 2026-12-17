@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사원증 태그 테스트</title>
+<style>
+:root{--bg:#0f1115;--card:#181c23;--line:#2a303a;--tx:#eef1f5;--sub:#9aa3b2;--mint:#2ac1bc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;padding:20px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--sub);font-size:14px;line-height:1.6;margin:0 0 16px}
+button{width:100%;padding:18px;border:0;border-radius:16px;background:var(--mint);color:#06201f;font-size:19px;font-weight:800}
+button:disabled{opacity:.5}
+#st{margin:16px 0;padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:16px;font-weight:700}
+.row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;font-size:14px;line-height:1.6}
+.row code{color:var(--mint);font-size:16px;font-weight:800;word-break:break-all}
+.row small{color:var(--sub)}.bad{border-color:#7a2a2a}.bad code{color:#ff9c9c}
+#sum{font-size:14px;color:var(--sub);margin:10px 0}
+</style></head><body>
+<h1>사원증 태그 테스트</h1>
+<p>시작을 누른 뒤 휴대폰 뒷면에 사원증을 대 주세요. 같은 사원증을 <b>두세 번</b> 대 보고, 다른 사원증도 한 장 대 보면 판단이 쉬워요.</p>
+<button id="go" type="button">태그 시작</button>
+<div id="st">대기 중</div>
+<div id="sum"></div>
+<div id="log"></div>
+<script>
+var $=function(i){return document.getElementById(i)},N=0,seen={};
+function add(html,bad){var d=document.createElement('div');d.className='row'+(bad?' bad':'');d.innerHTML=html;$('log').prepend(d)}
+function t(){return new Date().toLocaleTimeString('ko-KR')}
+function sum(){var k=Object.keys(seen);$('sum').textContent='읽은 횟수 '+N+'번 · 서로 다른 번호 '+k.length+'개'+(k.length?' ('+k.map(function(x){return x+' ×'+seen[x]}).join(', ')+')':'')}
+if(!('NDEFReader' in window)){$('st').textContent='이 브라우저는 NFC를 지원하지 않아요. 안드로이드 크롬으로 열어 주세요.';$('go').disabled=true}
+$('go').onclick=async function(){
+  try{
+    var r=new NDEFReader();
+    await r.scan();
+    $('go').disabled=true;$('st').textContent='읽는 중이에요 · 사원증을 대 주세요';
+    r.onreading=function(e){
+      N++;var sn=e.serialNumber||'';seen[sn||'(번호 없음)']=(seen[sn||'(번호 없음)']||0)+1;
+      var recs=(e.message&&e.message.records||[]).map(function(x){return x.recordType+(x.mediaType?' '+x.mediaType:'')});
+      add('<small>'+t()+' · 읽기 성공</small><br>카드 번호: <code>'+(sn||'없음')+'</code><br><small>기록 '+recs.length+'개'+(recs.length?' · '+recs.join(', '):'')+'</small>',!sn);
+      $('st').textContent='읽었어요 · 다시 대 보셔도 돼요';sum();
+      if(navigator.vibrate)navigator.vibrate(80);
+    };
+    r.onreadingerror=function(){
+      N++;seen['(읽기 오류)']=(seen['(읽기 오류)']||0)+1;
+      add('<small>'+t()+'</small><br><code>읽기 오류</code><br><small>카드는 감지됐지만 이 방식(웹 NFC)으로는 내용을 못 읽었어요</small>',true);
+      $('st').textContent='카드는 감지됐지만 읽지 못했어요';sum();
+    };
+  }catch(err){$('st').textContent='시작 실패: '+(err&&err.message||err)}
+};
+</script>
+</body></html>
