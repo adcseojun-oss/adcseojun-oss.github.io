@@ -262,9 +262,9 @@ function chime(k){
   }catch(e){}
 }
 
-// ── 관리 화면: 로고 5번 ──
+// ── 관리 화면: 로고 5번 (엎어두기 모드에서는 화면 아무 데나 5번) ──
 var taps=[];
-$('brand').addEventListener('click',function(){var n=Date.now();taps=taps.filter(function(t){return n-t<3000});taps.push(n);if(taps.length>=5){taps=[];openAdmin()}});
+$('idle').addEventListener('click',function(e){if(!document.body.classList.contains('dim')&&!e.target.closest('#brand'))return;var n=Date.now();taps=taps.filter(function(t){return n-t<3000});taps.push(n);if(taps.length>=5){taps=[];openAdmin()}});
 function openAdmin(){
   var bt=batt();
   $('aInfo').innerHTML=(bt.lvl!=null?'배터리 '+bt.lvl+'% · '+bt.tmp+'°C'+(bt.chg?' · 충전 중':'')+'<br>':'')+'앱 '+esc(app('version')||'(브라우저)')+' · '+esc(CFG.pad||'-')+' 패드 · 채널 '+(ESOK?'연결됨':'끊김')+' · 화면 '+VER;
@@ -275,7 +275,7 @@ function openAdmin(){
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17b';
+var VER='2026.12.17c';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
