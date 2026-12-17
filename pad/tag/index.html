@@ -205,10 +205,22 @@ async function hash(s){
   return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0')}).join('').slice(0,24);
 }
 function rid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+// 보내기: POST → 안 되면 GET 방식(no-cors)으로 한 번 더
+// 보내기: 앱이 직접 보냄(웹뷰 fetch는 ntfy가 막음) · 브라우저로 열었을 때만 fetch
+var PUBCB={};
+window.onPub=function(k,ok){var c=PUBCB[k];if(!c)return;delete PUBCB[k];clearTimeout(c.t);ok?c.res():c.rej()};
+function pub(o){
+  var body=JSON.stringify(o);
+  if(window.BadgeApp&&BadgeApp.publish)return new Promise(function(res,rej){
+    var k=rid();PUBCB[k]={res:res,rej:rej,t:setTimeout(function(){if(PUBCB[k]){delete PUBCB[k];rej()}},9000)};
+    try{BadgeApp.publish(k,topicUrl(),body)}catch(e){clearTimeout(PUBCB[k].t);delete PUBCB[k];rej(e)}
+  });
+  return fetch(topicUrl(),{method:'POST',body:body});
+}
 async function sendTag(card,uid){
   var m={v:1,type:'tag',pad:CFG.pad,id:rid(),t:Date.now(),hc:card?await hash(card):'',hu:uid?await hash('U'+uid):''};
   PEND[m.id]={t:setTimeout(function(){delete PEND[m.id];result('warn','패드가 응답하지 않아요','패드 화면이 켜져 있는지 확인하거나<br>담당자를 불러 주세요',6000,false)},6000)};
-  fetch(topicUrl(),{method:'POST',body:JSON.stringify(m)}).catch(function(){
+  pub(m).catch(function(){
     clearTimeout(PEND[m.id]&&PEND[m.id].t);delete PEND[m.id];
     result('err','보내지 못했어요','인터넷 연결을 확인하고 다시 대 주세요',5000,false);
   });
@@ -275,7 +287,7 @@ function openAdmin(){
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17c';
+var VER='2026.12.17d';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
@@ -286,7 +298,7 @@ function batt(){try{return JSON.parse(app('battery')||'{}')||{}}catch(e){return 
 function heartbeat(){
   if(!CFG.code||!HAS_APP)return;
   var b=batt();
-  fetch(topicUrl(),{method:'POST',body:JSON.stringify({type:'hb',pad:CFG.pad,t:Date.now(),lvl:b.lvl,tmp:b.tmp,chg:!!b.chg,ver:app('versionCode')||0,nfc:!!app('nfcOn')})}).catch(function(){});
+  pub(({type:'hb',pad:CFG.pad,t:Date.now(),lvl:b.lvl,tmp:b.tmp,chg:!!b.chg,ver:app('versionCode')||0,nfc:!!app('nfcOn')})).catch(function(){});
 }
 setInterval(heartbeat,300000);
 function start(){

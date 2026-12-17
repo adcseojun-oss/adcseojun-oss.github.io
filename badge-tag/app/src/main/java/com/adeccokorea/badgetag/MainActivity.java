@@ -311,6 +311,27 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
 
     // ── 웹 화면에서 부르는 기능 ─────────────────────────
     class Bridge {
+        // 실시간 채널로 보내기 (웹뷰 fetch는 ntfy가 막아서 앱이 직접 보냄) → window.onPub(id, ok)
+        @JavascriptInterface public void publish(final String id, final String url, final String body) {
+            new Thread(() -> {
+                boolean ok = false;
+                HttpURLConnection c = null;
+                try {
+                    URL u = new URL(url);
+                    if (!"ntfy.sh".equals(u.getHost()) || !"https".equals(u.getProtocol())) throw new Exception("host");
+                    c = (HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                    c.setRequestMethod("POST"); c.setDoOutput(true);
+                    c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+                    byte[] b = body.getBytes("UTF-8");
+                    c.getOutputStream().write(b); c.getOutputStream().close();
+                    int code = c.getResponseCode();
+                    ok = code >= 200 && code < 300;
+                } catch (Exception e) { ok = false; }
+                finally { if (c != null) c.disconnect(); }
+                js("window.onPub&&window.onPub(" + JSONObject.quote(id) + "," + ok + ")");
+            }).start();
+        }
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"; }
         @JavascriptInterface public int versionCode() { return BuildConfig.VERSION_CODE; }
         @JavascriptInterface public boolean nfcOn() { return nfc != null && nfc.isEnabled(); }
