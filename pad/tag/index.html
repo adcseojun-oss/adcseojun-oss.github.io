@@ -222,7 +222,8 @@ var TM=null,LASTT=null;
 async function sendTag(card,uid){
   var fresh=TM&&Date.now()-TM.t0<10000;
   var m={v:1,type:'tag',pad:CFG.pad,id:fresh?TM.id:rid(),t:Date.now(),t0:fresh?TM.t0:Date.now(),hc:card?await hash(card):'',hu:uid?await hash('U'+uid):''};
-  PEND[m.id]={t:setTimeout(function(){delete PEND[m.id];result('warn','패드가 응답하지 않아요','패드 화면이 켜져 있는지 확인하거나<br>담당자를 불러 주세요',6000,false)},6000)};
+  // 패드 응답은 서버를 거쳐 와서 늦거나 빠질 수 있음 → 이름은 이미 패드에 갔으니 경고 없이 처음 화면으로 (경고는 보내기 실패 때만)
+  PEND[m.id]={t:setTimeout(function(){delete PEND[m.id];if($('res').classList.contains('on'))goIdle()},12000)};
   var s0=Date.now(),tm=fresh?TM:null;
   pub(m).then(function(){if(tm)tm.send=Date.now()-s0}).catch(function(){
     clearTimeout(PEND[m.id]&&PEND[m.id].t);delete PEND[m.id];
@@ -231,7 +232,7 @@ async function sendTag(card,uid){
 }
 
 // ── 앱이 부르는 함수 ──
-window.onBadgeStart=function(){TM={t0:Date.now(),id:rid()};if(CFG.code&&CFG.pad)pub({v:1,type:'start',pad:CFG.pad,id:TM.id,t:TM.t0}).then(function(){if(TM)TM.start=Date.now()-TM.t0}).catch(function(){});chime(0);result('wait','확인 중이에요','사원증을 조금만 더 대고 있어 주세요',0,false)};
+window.onBadgeStart=function(){TM={t0:Date.now(),id:rid()};chime(0);result('wait','확인 중이에요','사원증을 조금만 더 대고 있어 주세요',0,false)};
 window.onBadge=function(d){
   LAST=d;if(TM&&TM.read==null)TM.read=Date.now()-TM.t0;
   if(!CFG.code){goIdle();return}
@@ -288,13 +289,13 @@ function openAdmin(){
   var d=LAST||(function(){try{return JSON.parse(app('lastRead')||'null')}catch(e){return null}})();
   $('aDiag').textContent=d?('고유번호: '+(d.uid||'-')+'\n이즐번호: '+(d.card||'(못 읽음)')+'\n종류: '+((d.techs||[]).map(function(x){return x.split('.').pop()}).join(', '))+'\n응답: '+(d.raw||'-')):'아직 없어요';
   var T=LASTT||(function(){try{return JSON.parse(localStorage.getItem('lastT')||'null')}catch(e){return null}})(),s=function(v){return v==null||v<0?'-':(v/1000).toFixed(2)+'초'};
-  $('aDiag').textContent+='\n\n마지막 태그 시간 (태그 순간부터)\n카드 읽기 '+(T?s(T.read):'-')+' · 시작 신호 보냄 '+(T?s(T.start):'-')+' · 이름 보내기 '+(T?s(T.send):'-')+'\n패드에 시작 신호 도착 '+(T?s(T.ls):'-')+' · 이름 정보 도착 '+(T?s(T.lt):'-')+'\n폰에 패드 응답 도착 '+(T?s(T.ack):'-');
+  $('aDiag').textContent+='\n\n마지막 태그 시간 (태그 순간부터)\n카드 읽기 '+(T?s(T.read):'-')+' · 이름 보내기 '+(T?s(T.send):'-')+'\n패드에 이름 정보 도착 '+(T?s(T.lt):'-')+'\n폰에 패드 응답 도착 '+(T?s(T.ack):'-');
   $('aErr').textContent='';dimOn(false);show('admin');
 }
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17f';
+var VER='2026.12.17g';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
