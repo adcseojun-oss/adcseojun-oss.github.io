@@ -287,7 +287,7 @@ function openAdmin(){
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17d';
+var VER='2026.12.17e';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);

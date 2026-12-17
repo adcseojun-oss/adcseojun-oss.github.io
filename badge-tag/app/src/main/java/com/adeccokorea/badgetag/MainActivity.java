@@ -59,6 +59,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     long lastAt = 0, loadedAt = 0;
     volatile String lastRaw = "{}";
     volatile boolean updating = false;
+    volatile String goodAid = null;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -93,9 +94,31 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         });
         setContentView(web);
         loadUi();
+        warm();
 
         nfc = NfcAdapter.getDefaultAdapter(this);
         ui.postDelayed(this::checkUpdateQuiet, 20000);
+    }
+
+    // ntfy 연결을 미리 맺어 두고 4분마다 살려 둬서, 태그 때 바로 보내지게
+    void warm() {
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL("https://ntfy.sh/v1/health").openConnection();
+                c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                c.getResponseCode(); drain(c);
+            } catch (Exception e) { if (c != null) c.disconnect(); }
+        }).start();
+        ui.removeCallbacks(warmer);
+        ui.postDelayed(warmer, 4 * 60_000L);
+    }
+    final Runnable warmer = this::warm;
+    static void drain(HttpURLConnection c) {
+        try (InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream()) {
+            if (in == null) return;
+            byte[] b = new byte[1024]; while (in.read(b) != -1) { }
+        } catch (Exception ignored) {}
     }
 
     void loadUi() {
@@ -117,6 +140,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         }
         // 6시간마다 화면을 새로 받아 디자인·기능 수정이 반영되게
         if (System.currentTimeMillis() - loadedAt > 6 * 3600_000L) loadUi();
+        warm();
         js("window.onApp&&window.onApp('resume')");
     }
 
@@ -164,12 +188,14 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
             try {
                 iso.connect();
                 iso.setTimeout(1500);
-                for (String aid : AIDS) {
+                java.util.List<String> order = new java.util.ArrayList<>(java.util.Arrays.asList(AIDS));
+                if (goodAid != null && order.remove(goodAid)) order.add(0, goodAid);   // 지난번에 읽힌 카드 종류부터
+                for (String aid : order) {
                     byte[] r = iso.transceive(select(aid));
                     raw.append(aid).append(':').append(hex(r)).append(';');
                     if (r.length >= 2 && (r[r.length - 2] & 0xff) == 0x90 && r[r.length - 1] == 0) {
                         card = parseCard(r);
-                        if (!card.isEmpty()) break;
+                        if (!card.isEmpty()) { goodAid = aid; break; }
                     }
                 }
             } catch (Exception e) {
@@ -327,8 +353,8 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                     c.getOutputStream().write(b); c.getOutputStream().close();
                     int code = c.getResponseCode();
                     ok = code >= 200 && code < 300;
-                } catch (Exception e) { ok = false; }
-                finally { if (c != null) c.disconnect(); }
+                    drain(c);   // 응답을 끝까지 읽어야 연결이 재사용돼요 (disconnect 하지 않음)
+                } catch (Exception e) { ok = false; if (c != null) c.disconnect(); }
                 js("window.onPub&&window.onPub(" + JSONObject.quote(id) + "," + ok + ")");
             }).start();
         }
