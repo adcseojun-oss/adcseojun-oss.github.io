@@ -217,19 +217,23 @@ function pub(o){
   });
   return fetch(topicUrl(),{method:'POST',body:body});
 }
+// 시간 측정: 감지 → 카드 읽기 → 보내기 → 패드 도착 (관리 화면에 마지막 태그 결과)
+var TM=null,LASTT=null;
 async function sendTag(card,uid){
-  var m={v:1,type:'tag',pad:CFG.pad,id:rid(),t:Date.now(),hc:card?await hash(card):'',hu:uid?await hash('U'+uid):''};
+  var fresh=TM&&Date.now()-TM.t0<10000;
+  var m={v:1,type:'tag',pad:CFG.pad,id:fresh?TM.id:rid(),t:Date.now(),t0:fresh?TM.t0:Date.now(),hc:card?await hash(card):'',hu:uid?await hash('U'+uid):''};
   PEND[m.id]={t:setTimeout(function(){delete PEND[m.id];result('warn','패드가 응답하지 않아요','패드 화면이 켜져 있는지 확인하거나<br>담당자를 불러 주세요',6000,false)},6000)};
-  pub(m).catch(function(){
+  var s0=Date.now(),tm=fresh?TM:null;
+  pub(m).then(function(){if(tm)tm.send=Date.now()-s0}).catch(function(){
     clearTimeout(PEND[m.id]&&PEND[m.id].t);delete PEND[m.id];
     result('err','보내지 못했어요','인터넷 연결을 확인하고 다시 대 주세요',5000,false);
   });
 }
 
 // ── 앱이 부르는 함수 ──
-window.onBadgeStart=function(){chime(0);result('wait','확인 중이에요','사원증을 조금만 더 대고 있어 주세요',0,false)};
+window.onBadgeStart=function(){TM={t0:Date.now(),id:rid()};if(CFG.code&&CFG.pad)pub({v:1,type:'start',pad:CFG.pad,id:TM.id,t:TM.t0}).then(function(){if(TM)TM.start=Date.now()-TM.t0}).catch(function(){});chime(0);result('wait','확인 중이에요','사원증을 조금만 더 대고 있어 주세요',0,false)};
 window.onBadge=function(d){
-  LAST=d;
+  LAST=d;if(TM&&TM.read==null)TM.read=Date.now()-TM.t0;
   if(!CFG.code){goIdle();return}
   if(!d||(!d.card&&!d.uid)){result('err','다시 한 번 대 주세요','카드를 읽지 못했어요',3500,false);return}
   result('wait','패드에 알리는 중','잠시만요',0,false);
@@ -241,6 +245,7 @@ window.onUpdate=function(s){
   if($('admin').classList.contains('on'))$('aErr').textContent=t;
 };
 function onAck(m){
+  if(TM&&TM.id===m.id){TM.ack=Date.now()-TM.t0;TM.ls=m.ls;TM.lt=m.lt;LASTT=TM;try{localStorage.setItem('lastT',JSON.stringify(TM))}catch(e){}}
   if(m.ok){chime(1);app('vibrate',120);result('ok',esc(m.nm||'')+'님 반가워요','사원증으로 확인했어요',5000,true)}
   else if(m.isNew){chime(1);result('warn','처음 태그하셨네요','패드에서 이름을 한 번만 입력해 주세요<br>다음부터는 바로 알아봐요',7000,true)}
   else if(m.busy){result('warn','패드를 사용 중이에요','지금 진행 중인 일이 끝나면 다시 대 주세요',5000,true)}
@@ -282,12 +287,14 @@ function openAdmin(){
   $('aInfo').innerHTML=(bt.lvl!=null?'배터리 '+bt.lvl+'% · '+bt.tmp+'°C'+(bt.chg?' · 충전 중':'')+'<br>':'')+'앱 '+esc(app('version')||'(브라우저)')+' · '+esc(CFG.pad||'-')+' 패드 · 채널 '+(ESOK?'연결됨':'끊김')+' · 화면 '+VER;
   var d=LAST||(function(){try{return JSON.parse(app('lastRead')||'null')}catch(e){return null}})();
   $('aDiag').textContent=d?('고유번호: '+(d.uid||'-')+'\n이즐번호: '+(d.card||'(못 읽음)')+'\n종류: '+((d.techs||[]).map(function(x){return x.split('.').pop()}).join(', '))+'\n응답: '+(d.raw||'-')):'아직 없어요';
+  var T=LASTT||(function(){try{return JSON.parse(localStorage.getItem('lastT')||'null')}catch(e){return null}})(),s=function(v){return v==null||v<0?'-':(v/1000).toFixed(2)+'초'};
+  $('aDiag').textContent+='\n\n마지막 태그 시간 (태그 순간부터)\n카드 읽기 '+(T?s(T.read):'-')+' · 시작 신호 보냄 '+(T?s(T.start):'-')+' · 이름 보내기 '+(T?s(T.send):'-')+'\n패드에 시작 신호 도착 '+(T?s(T.ls):'-')+' · 이름 정보 도착 '+(T?s(T.lt):'-')+'\n폰에 패드 응답 도착 '+(T?s(T.ack):'-');
   $('aErr').textContent='';dimOn(false);show('admin');
 }
 function testTag(){goIdle();window.onBadgeStart();setTimeout(function(){window.onBadge({uid:'TEST'+Date.now().toString(16).toUpperCase(),card:''})},400)}
 
 // ── 시계 · 화면 고정 방지(조금씩 움직임) ──
-var VER='2026.12.17e';
+var VER='2026.12.17f';
 function tick(){var d=new Date();$('clock').textContent=d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'})+' '+d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}
 setInterval(tick,10000);
 setInterval(function(){$('mid').style.transform='translate('+(Math.round(Math.random()*16)-8)+'px,'+(Math.round(Math.random()*16)-8)+'px)'},60000);
