@@ -166,11 +166,21 @@ function listen(){
   ES=new EventSource(topicUrl()+'/sse');
   ES.onopen=function(){ESOK=true;conn()};
   ES.onerror=function(){ESOK=false;conn()};
-  ES.onmessage=function(e){
-    var d={},m={};try{d=JSON.parse(e.data);m=JSON.parse(d.message||'{}')}catch(x){return}
-    if(m.type==='ack'&&m.pad===CFG.pad&&PEND[m.id]){var p=PEND[m.id];delete PEND[m.id];clearTimeout(p.t);onAck(m)}
-  };
+  ES.onmessage=function(e){var d={};try{d=JSON.parse(e.data)}catch(x){return}handle(d)};
 }
+var LASTID='';
+function handle(d){
+  if(!d||d.event!=='message')return;if(d.id)LASTID=d.id;
+  var m={};try{m=JSON.parse(d.message||'{}')}catch(x){return}
+  if(m.type==='ack'&&m.pad===CFG.pad&&PEND[m.id]){var p=PEND[m.id];delete PEND[m.id];clearTimeout(p.t);onAck(m)}
+}
+// 실시간 연결(SSE)이 막힌 곳이면 응답 기다리는 동안만 1.5초마다 물어봄
+setInterval(function(){
+  if(!Object.keys(PEND).length||(ES&&ES.readyState===1))return;
+  fetch(topicUrl()+'/json?poll=1&since='+(LASTID||'20s')).then(function(r){return r.text()}).then(function(t){
+    t.split('\n').forEach(function(l){if(l.trim()){try{handle(JSON.parse(l))}catch(e){}}});
+  }).catch(function(){});
+},1500);
 setInterval(function(){if(ES&&ES.readyState===2)listen()},15000);
 function conn(){
   var nfc=HAS_APP?app('nfcOn'):false;
