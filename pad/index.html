@@ -143,7 +143,7 @@ var CTX=null;try{CTX=JSON.parse(QS.get('ctx')||'null')}catch(e){CTX=null}
 })();
 var S={items:[],last:{},lastAt:Date.now(),cam:null,facing:ls('padFacing')||'user',leaving:false,tick:null};
 // 새로고침해도 찍은 목록이 남도록 (이 탭에서만)
-try{var keep=JSON.parse(sessionStorage.getItem('padScanItems')||'[]');if(Array.isArray(keep))S.items=keep.filter(function(c){return /^[A-Z]{2}\d{6,10}$/.test(c)}).slice(0,MAX)}catch(e){}
+try{var keep=JSON.parse(sessionStorage.getItem('padScanItems')||'[]');if(Array.isArray(keep))S.items=keep.filter(function(c){return /^[A-Z]{2,4}\d{6,10}$/.test(c)}).slice(0,MAX)}catch(e){}
 function save(){try{sessionStorage.setItem('padScanItems',JSON.stringify(S.items))}catch(e){}}
 
 if(PADS.indexOf(PAD)<0){show('bad')}else{ls('padId',PAD);show('scan');render();camStart();idleWatch()}
@@ -260,7 +260,7 @@ function switchCam(){S.facing=S.facing==='user'?'environment':'user';ls('padFaci
 function extractCode(raw){
   var s=String(raw||'').trim(); if(!s)return '';
   var up=s.toUpperCase();
-  var m=up.match(/\b[A-Z]{2}\d{6,10}\b/); if(m)return m[0];
+  var m=up.match(/\b[A-Z]{2,4}\d{6,10}\b/); if(m)return m[0];
   try{var u=new URL(s);var keys=['barcode','assetNo','asset','code','bc','q','id'];
     for(var i=0;i<keys.length;i++){var v=u.searchParams.get(keys[i]);if(v)return v.trim().toUpperCase()}
     var seg=u.pathname.split('/').filter(Boolean).pop();if(seg)return decodeURIComponent(seg).toUpperCase();
@@ -270,7 +270,7 @@ function extractCode(raw){
 function onCode(raw){
   if(S.leaving)return;
   var code=extractCode(raw),now=Date.now();
-  if(!/^[A-Z]{2}\d{6,10}$/.test(code)){if(!S.last._bad||now-S.last._bad>2500){S.last._bad=now;flash('자산 QR이 아니에요',true)}return}
+  if(!/^[A-Z]{2,4}\d{6,10}$/.test(code)){if(!S.last._bad||now-S.last._bad>2500){S.last._bad=now;flash('자산 QR이 아니에요',true)}return}
   if(S.last[code]&&now-S.last[code]<3500)return;   // 같은 QR이 계속 비치면 한 번만
   S.last[code]=now;
   if(S.items.indexOf(code)>=0){flash(code+' · 이미 찍었어요',true);return}
@@ -339,7 +339,7 @@ function manPre(p){var i=$('manIn');if(!/^[A-Z]{2}/i.test(i.value))i.value=p+i.v
 function manClose(){$('man').classList.remove('on');try{$('manIn').blur()}catch(e){}}
 function manAdd(){
   var c=$('manIn').value.trim().toUpperCase().replace(/[\s-]+/g,'');
-  if(!/^[A-Z]{2}\d{6,10}$/.test(c)){$('manErr').textContent='영문 2자리 + 숫자 형식이에요 (예: MB24010023)';return}
+  if(!/^[A-Z]{2,4}\d{6,10}$/.test(c)){$('manErr').textContent='영문 2~4자리 + 숫자 형식이에요 (예: MB24010023)';return}
   if(S.items.indexOf(c)>=0){$('manErr').textContent='이미 찍은 장비예요';return}
   manClose();add(c);
 }
